@@ -1,0 +1,10 @@
+# Stub.
+group("_default_") {
+}
+
+group("encrypted_messages") {
+}
+
+group("encrypted_message_proto") {
+}
+

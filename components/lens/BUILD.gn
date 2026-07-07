@@ -1,0 +1,16 @@
+# Stub.
+group("_default_") {
+}
+
+group("lens") {
+}
+
+group("features") {
+}
+
+group("lens_url_utils") {
+}
+
+group("mime_type") {
+}
+

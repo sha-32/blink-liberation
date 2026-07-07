@@ -1,0 +1,532 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/host — the thin in-process host that replaces //content/browser
+# for Project Liberation. Implements blink::Platform directly. Single-process,
+# Linux x86_64 only.
+#
+# Reference: specs/liberating-blink/PHASES.md, Phase 4.
+#
+# This BUILD.gn grows as host modules land. Each new .cc file adds a source
+# entry and (if needed) a dep below.
+
+import("//tools/grit/repack.gni")
+
+# Combine the blink data-resource paks (UA stylesheets, media-controls CSS,
+# image resources) into a single liberation_resources.pak staged next to the
+# binary, the content_shell pattern. RuntimeInit loads it into the shared
+# ui::ResourceBundle so Platform::GetDataResourceString can serve blink's
+# IDR_UASTYLE_* etc. Without it the host has no UA stylesheet at all (every page
+# mis-lays-out; <svg>/<video> pages abort in VerifyUniversalRuleCount).
+repack("resources") {
+  output = "$root_out_dir/liberation_resources.pak"
+  sources = [
+    "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
+    "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
+  ]
+  deps = [
+    "//third_party/blink/public:resources",
+    "//third_party/blink/public:scaled_resources_100_percent",
+  ]
+}
+
+static_library("liberation_host") {
+  # runtime_init.cc gates gin::V8Initializer::LoadV8Snapshot() on
+  # V8_USE_EXTERNAL_STARTUP_DATA; this config defines it (V8 ships its
+  # startup snapshot as external data on Linux).
+  configs += [ "//v8:external_startup_data" ]
+
+  sources = [
+    "cookie_host.cc",
+    "cookie_host.h",
+    "event_loop.cc",
+    "event_loop.h",
+    "fetch_dispatcher.cc",
+    "fetch_dispatcher.h",
+    "gpu_context.cc",
+    "gpu_context.h",
+    "host_gpu_service.cc",
+    "host_gpu_service.h",
+    "main_resource_loader.cc",
+    "main_resource_loader.h",
+    "interface_broker.cc",
+    "interface_broker.h",
+    "liberation_output_device.cc",
+    "liberation_output_device.h",
+    "platform.cc",
+    "platform.h",
+    "runtime_init.cc",
+    "runtime_init.h",
+    "software_shared_image_interface.cc",
+    "software_shared_image_interface.h",
+    "storage_host.cc",
+    "storage_host.h",
+    "surface.cc",
+    "surface.h",
+    "surface_frame_sink.cc",
+    "surface_frame_sink.h",
+    "url_loader.cc",
+    "url_loader.h",
+  ]
+
+  deps = [
+    "//base",
+    "//base:i18n",
+    "//cc",
+    "//cc/animation",
+    "//components/discardable_memory/service",
+    "//components/viz/common",
+    "//components/viz/service",
+    "//components/webcrypto",
+    "//gin",
+    "//gpu/command_buffer/client",
+    "//gpu/command_buffer/common",
+    "//gpu/command_buffer/service",
+    "//gpu/config",
+    "//liberation/host/devtools",
+    "//liberation/host/indexed_db",
+    "//liberation/host/service_worker",
+    "//mojo/core/embedder",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//skia",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/base",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+
+  # liberation_resources.pak (UA stylesheets, media-controls CSS, ...) served
+  # via Platform::GetDataResourceString. data_deps stages it next to the binary
+  # so the runtime path resolution in RuntimeInit finds it.
+  data_deps = [ ":resources" ]
+}
+
+# Internal smoke test for Phase 4.6: links against liberation_host plus
+# the full Blink library, calls liberation::RuntimeInit(), exits. The
+# exit code is the signal — non-zero means init crashed.
+#
+# Note: depending on //third_party/blink/public:blink pulls in the full
+# rendering engine (~80-100 MB linked binary). That's the actual cost
+# of bringing up Blink — the smoke test is the first build that pays
+# it. The static library liberation_host stays light (header-only
+# Blink dep); only this executable links the world.
+executable("liberation_host_smoke_test") {
+  sources = [ "host_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//third_party/blink/public:blink",
+  ]
+}
+
+# Storage smoke test for Phase 4.9a: proves the broker -> DomStorage-
+# Provider -> DomStorage dispatch chain is wired. Stubs in 4.9a; 4.9b /
+# 4.9c extend this binary to drive real Open/Bind calls.
+executable("liberation_host_storage_smoke_test") {
+  sources = [ "storage_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+  ]
+}
+
+# Surface smoke test for Phase 4.8d: stands up the full host-side
+# compositor stack (cc::LayerTreeHost + SurfaceFrameSink + viz::Display
+# + LiberationOutputDevice + SoftwareSharedImageInterface) by attaching
+# a HeadlessBlinkSurface and pumping the begin-frame loop for ~500 ms.
+# Exits 0 if bring-up and tear-down complete without crashing. cc has
+# no root layer, so frames_presented stays 0 — pixel-flowing coverage
+# is a follow-up.
+executable("liberation_host_surface_smoke_test") {
+  sources = [ "surface_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//third_party/blink/public:blink",
+    "//ui/gfx/geometry",
+  ]
+}
+
+# Fetch smoke test for Phase 4.13-early: drives a load through the
+# full broker -> factory -> loader -> URLRequest path with a data:
+# URL. Exits 0 iff the response completes with net::OK.
+executable("liberation_host_fetch_smoke_test") {
+  sources = [ "fetch_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Service-worker boot driver for Phase 4.10d.2: registers a real worker
+# whose script is served over loopback HTTP and asserts the registration
+# reaches an ACTIVATED worker — which only happens if Blink fetched and
+# evaluated the script in V8. Exits 0 iff the worker booted.
+executable("liberation_host_service_worker_boot_smoke_test") {
+  testonly = true
+  sources = [ "service_worker_boot_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//net:test_support",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# Service-worker event-dispatch driver for Phase 4.10d.3: registers workers
+# with real install/activate handlers and asserts that event.waitUntil()'s
+# resolve and reject paths are both observed (a resolving worker activates;
+# a rejecting install fails register() with kInstall). Exits 0 iff both hold.
+executable("liberation_host_service_worker_event_dispatch_smoke_test") {
+  testonly = true
+  sources = [ "service_worker_event_dispatch_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//net:test_support",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# Service-worker idle-lifecycle driver for Phase 4.10d.4: registers a worker,
+# forces it idle (SetIdleDelay(0)) and asserts it stops via the real
+# RequestTermination path, then asserts RunAfterStartWorker restarts it.
+# Exits 0 iff stop-on-idle and restart-on-event both hold.
+executable("liberation_host_service_worker_idle_smoke_test") {
+  testonly = true
+  sources = [ "service_worker_idle_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//net:test_support",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# Fetch-interception driver for Phase 4.10e: registers a SW whose fetch
+# handler responds with a known body, then fetches a scoped URL through the
+# consulting URLLoaderFactory and asserts the worker's body (not the network
+# server's) comes back. Exits 0 iff interception worked.
+executable("liberation_host_service_worker_fetch_smoke_test") {
+  testonly = true
+  sources = [ "service_worker_fetch_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//net:test_support",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# Phase 4.10f capstone: the end-to-end service-worker driver (install does real
+# I/O gating activation; the same worker intercepts a controlled fetch).
+executable("liberation_host_service_worker_smoke_test") {
+  testonly = true
+  sources = [ "service_worker_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//net:test_support",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# DevTools driver for Phase 4.12a. Forces --remote-debugging-port=0, runs
+# RuntimeInit() (which starts the DevToolsServer on an ephemeral loopback
+# port), then opens a raw TCP client socket and GETs /json/version, asserting
+# the CDP discovery JSON comes back. Exits 0 iff the transport + discovery
+# served correctly. 4.12b..e grow this into the CDP session / Runtime.evaluate
+# round-trip capstone.
+executable("liberation_host_devtools_smoke_test") {
+  testonly = true
+  sources = [ "devtools_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/devtools",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net:test_support",
+    "//net/server:http_server",
+    "//net/traffic_annotation",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}
+
+# Page-rendering driver for Phase 4.13a. Stands up a real blink::WebView + main
+# WebLocalFrame via liberation::View and commits a static HTML document,
+# asserting the frame's DidFinishLoad fires. The first real document in the
+# host. 4.13b/c/d grow this into the http-load and compositing path and the
+# Tier-2 smoke corpus.
+executable("liberation_host_view_smoke_test") {
+  testonly = true
+  sources = [ "view_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/view",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Page-load driver for Phase 4.13b. Loads a document whose subresource is
+# fetched by Blink through the host's URLLoaderFactory -> //net -> a loopback
+# server, asserting the subresource request reached the server and the frame
+# finished loading.
+executable("liberation_host_view_load_smoke_test") {
+  testonly = true
+  sources = [ "view_load_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net:test_support",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Page-paint driver for Phase 4.13c.1. Loads a document, then drives a
+# synchronous composite (via the blink fork hook) with a host-supplied
+# cc::FakeLayerTreeFrameSink, asserting the compositor produced a
+# CompositorFrame. 4.13c.2 swaps the fake sink for a real one feeding the
+# BlinkSurface.
+executable("liberation_host_view_paint_smoke_test") {
+  testonly = true
+  sources = [ "view_paint_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//cc",
+    "//components/viz/common",
+    "//liberation/host/view",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Page-pixels driver for Phase 4.13c.2. Wires the widget's frame sink to a real
+# SurfaceFrameSink (software viz pipeline → BlinkSurface), loads a colored page,
+# composites, and asserts the BlinkSurface received a non-blank frame matching
+# the page background — actual pixels end to end.
+executable("liberation_host_view_paint_pixels_smoke_test") {
+  testonly = true
+  sources = [ "view_paint_pixels_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//cc",
+    "//liberation/host/view",
+    "//skia",
+    "//third_party/blink/public:blink",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# Shared Phase 6 render-verification helper: estimates the background color and
+# counts ink pixels + structured (text-like) rows in a presented frame, so the
+# corpus drivers can assert real glyph content rather than mere pixel variation.
+# See render_assert.h.
+source_set("render_assert") {
+  testonly = true
+  sources = [
+    "render_assert.cc",
+    "render_assert.h",
+  ]
+  deps = [ "//skia" ]
+}
+
+# Navigation/corpus driver for Phase 4.13d. Loads a real URL end to end
+# (main resource via the host factory → commit → subresources → composite →
+# pixels) and reports RENDERED / BLANK / FETCH-FAIL / TIMEOUT. Takes the URL as
+# argv[1] (default https://example.com/).
+executable("liberation_host_view_navigate_smoke_test") {
+  testonly = true
+  sources = [ "view_navigate_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    ":render_assert",
+    "//base",
+    "//cc",
+    "//liberation/host/view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//skia",
+    "//third_party/blink/public:blink",
+    "//ui/gfx/codec:codec",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# External-script repro/driver for Phase 4.13d blocker #3. Loads a document
+# whose <script src> is fetched through the host factory and asserts the classic
+# script both executes and settles the load event (inline/injected JS already
+# work in view_smoke_test).
+executable("liberation_host_view_script_smoke_test") {
+  testonly = true
+  sources = [ "view_script_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net:test_support",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Phase 4.13d backlog: URL.createObjectURL deadlock. Asserts the [Sync]
+# BlobURLStore::Register (a navigation-associated interface) round-trips through
+# the host IO thread without wedging the main thread. See
+# liberation/host/view/navigation_associated_interfaces.h.
+executable("liberation_host_view_blob_url_smoke_test") {
+  testonly = true
+  sources = [ "view_blob_url_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/view",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Phase 4.13d backlog: SubtleCrypto segfault. Asserts crypto.subtle.digest
+# computes the correct SHA-256 through the host WebCrypto (Platform::Crypto()),
+# rather than null-dereferencing. See liberation/host/platform.{h,cc}.
+executable("liberation_host_view_crypto_smoke_test") {
+  testonly = true
+  sources = [ "view_crypto_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//liberation/host/view",
+    "//third_party/blink/public:blink",
+    "//url",
+  ]
+}
+
+# Full fetched-page render capstone for Phase 4.13d (deterministic, loopback).
+# View::LoadUrl fetches a real HTTP page + subresource through the host factory,
+# commits, composites, and asserts the BlinkSurface shows the page background.
+executable("liberation_host_view_render_smoke_test") {
+  testonly = true
+  sources = [ "view_render_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    ":render_assert",
+    "//base",
+    "//cc",
+    "//liberation/host/view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net:test_support",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//skia",
+    "//third_party/blink/public:blink",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# Phase 6 prep diagnostic: isolates the network-path text-paint gap by loading a
+# self-contained text page over loopback http and compositing repeatedly,
+# reporting glyph-pixel count per composite. See view_text_paint_smoke_test.cc.
+executable("liberation_host_view_text_paint_smoke_test") {
+  testonly = true
+  sources = [ "view_text_paint_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    ":render_assert",
+    "//base",
+    "//cc",
+    "//liberation/host/view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net:test_support",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//skia",
+    "//third_party/blink/public:blink",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+}
+
+# IndexedDB driver for Phase 4.11. Drives blink.mojom.IDBFactory through the
+# broker. 4.11a asserts the skeleton replies (GetDatabaseInfo empty, Open
+# rejects with a clean Error) rather than hanging or crashing; 4.11c..e grow
+# this into the real open -> versionchange -> put -> get round-trip capstone.
+executable("liberation_host_indexed_db_smoke_test") {
+  testonly = true
+  sources = [ "indexed_db_smoke_test.cc" ]
+  deps = [
+    ":liberation_host",
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink",
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}

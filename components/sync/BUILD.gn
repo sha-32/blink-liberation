@@ -1,0 +1,7 @@
+# Stub.
+group("test_support") {
+}
+
+group("sync") {
+}
+

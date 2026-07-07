@@ -1,0 +1,24 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# Stub. //content/shell was deleted in Phase 3.1 (replaced by //liberation/shell).
+# Several upstream blink/* test targets (e.g. blink_unittests) list
+# //content/shell:pak in their data_deps. We do not build those tests, but
+# gn still validates label existence at load time, so this file provides
+# empty group targets to satisfy validation without resurrecting
+# content_shell.
+
+group("pak") {
+  # Empty: no real .pak data needed; nothing depends on this at runtime
+  # in Project Liberation's build set.
+}
+group("content_browsertests_mojom") {
+}
+
+group("content_shell_app") {
+}
+
+group("content_shell_lib") {
+}
+

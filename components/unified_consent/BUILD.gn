@@ -1,0 +1,7 @@
+# Stub.
+group("_default_") {
+}
+
+group("unified_consent") {
+}
+

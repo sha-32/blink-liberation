@@ -1,0 +1,53 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/host/service_worker — the in-process browser side of Blink's
+# Service Worker subsystem. Mirrors //content/browser/service_worker/ but
+# single-process, in-memory, no DevTools/quota/push/payment.
+#
+# Lives in a peer GN target (rather than directly in liberation/host:
+# liberation_host) because the subsystem is large (~13K LOC across
+# sub-phases 4.10a..f) — keeping it separate keeps build edges clean and
+# breaks dependency cycles cheaply.
+#
+# Reference: specs/liberating-blink/4.10-service-worker.md
+
+static_library("service_worker") {
+  sources = [
+    "embedded_worker.cc",
+    "embedded_worker.h",
+    "embedded_worker_instance_client.cc",
+    "embedded_worker_instance_client.h",
+    "job_coordinator.cc",
+    "job_coordinator.h",
+    "register_job.cc",
+    "register_job.h",
+    "service_worker_container_host.cc",
+    "service_worker_container_host.h",
+    "service_worker_context.cc",
+    "service_worker_context.h",
+    "service_worker_context_client.cc",
+    "service_worker_context_client.h",
+    "service_worker_object_host.cc",
+    "service_worker_object_host.h",
+    "service_worker_registration.cc",
+    "service_worker_registration.h",
+    "service_worker_registration_object_host.cc",
+    "service_worker_registration_object_host.h",
+    "service_worker_version.cc",
+    "service_worker_version.h",
+  ]
+
+  deps = [
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//storage/common:padding_key",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}

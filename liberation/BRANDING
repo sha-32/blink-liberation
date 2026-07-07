@@ -1,0 +1,10 @@
+COMPANY_FULLNAME=Project Liberation
+COMPANY_SHORTNAME=Liberation
+PRODUCT_FULLNAME=blink-shell
+PRODUCT_SHORTNAME=blink-shell
+PRODUCT_INSTALLER_FULLNAME=blink-shell Installer
+PRODUCT_INSTALLER_SHORTNAME=blink-shell Installer
+COPYRIGHT=Copyright @LASTCHANGE_YEAR@ The Project Liberation Authors. All rights reserved.
+MAC_BUNDLE_ID=org.liberation.blink-shell
+MAC_CREATOR_CODE=Cr24
+MAC_TEAM_ID=

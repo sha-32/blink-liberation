@@ -1,0 +1,11 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# Stub. Original directory deleted in Phase 2/3 of Project Liberation.
+# Empty group targets exist solely to satisfy gn label validation from
+# kept code (typically test-target data_deps that we never build).
+
+group("generated") {
+}
+

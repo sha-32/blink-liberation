@@ -1,0 +1,10 @@
+# Stub.
+group("_default_") {
+}
+
+group("resources") {
+}
+
+group("components_scaled_resources_grit") {
+}
+

@@ -1,0 +1,7 @@
+# Stub.
+group("features") {
+}
+
+group("buildflags") {
+}
+

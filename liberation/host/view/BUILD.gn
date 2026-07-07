@@ -1,0 +1,49 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/host/view — the renderer-side page bring-up: owns a blink::WebView
+# and its main WebLocalFrame, and provides the LocalFrameClient adapter Blink
+# calls back into. This is the minimal replacement for the deleted
+# //content/renderer (RenderViewImpl / RenderFrameImpl).
+#
+# Peer GN target (like service_worker/, indexed_db/, devtools/); the full Blink
+# implementation is linked by the executables that use it, not by this library.
+#
+# Reference: specs/liberating-blink/4.13-page-rendering.md
+
+static_library("view") {
+  sources = [
+    "code_cache_host.cc",
+    "code_cache_host.h",
+    "local_frame_client.cc",
+    "local_frame_client.h",
+    "navigation_associated_interfaces.cc",
+    "navigation_associated_interfaces.h",
+    "view.cc",
+    "view.h",
+    "web_view_client.h",
+  ]
+
+  deps = [
+    "//base",
+    "//cc",
+    "//components/persistent_cache",
+    "//components/viz/common",
+    "//mojo/public/cpp/base",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net/traffic_annotation",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+
+    # BlobURLStore + Blob mojom bindings live in this separate target (not
+    # mojom_platform); needed for the nav-associated BlobURLStore host.
+    "//third_party/blink/public/mojom:android_mojo_bindings",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/display",
+    "//url",
+  ]
+}

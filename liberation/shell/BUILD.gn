@@ -1,0 +1,79 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/shell — blink-shell, the reference embedder. Uses only the public
+# C API (//liberation/api:blink_api) to load and render a URL, plus a native
+# window (Wayland primary, X11 fallback) that implements the API's OSR present
+# callback.
+#
+# Reference: specs/liberating-blink/PHASES.md Phase 5;
+#            specs/liberating-blink/5-api-shell.md (Phase 5b/5c).
+
+# The windowed ShellSurface backends. This is window-system interop glue
+# (libwayland-client + Xlib/XShm), so it is compiled as no_chromium_code — like
+# //third_party/wayland:wayland_client itself — to opt out of the raw_ptr /
+# unsafe-buffers plugins that (correctly) reject raw C library handles and the
+# row-by-row pixel blits. Only the engine header (blink/blink.h) is consumed;
+# no Blink symbols are linked here.
+source_set("shell_surface") {
+  sources = [
+    "shell_surface.cc",
+    "shell_surface.h",
+    "wayland_surface.cc",
+    "x11_surface.cc",
+  ]
+
+  configs -= [
+    "//build/config/compiler:chromium_code",
+
+    # Raw C library handles (wl_display*, Display*, XImage*, ...) and the
+    # row-by-row pixel blits trip the chromium-style / raw_ptr / unsafe-buffers
+    # plugins. This is system-interop glue, like //third_party/wayland itself;
+    # drop the plugin config (find_bad_constructs) and treat as non-chromium
+    # code. (unsafe-buffers is opted out per-file via #pragma allow_unsafe_buffers.)
+    "//build/config/clang:find_bad_constructs",
+  ]
+  configs += [
+    "//build/config/compiler:no_chromium_code",
+    "//liberation/api:blink_api_public_config",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/wayland:wayland_client",
+    "//third_party/wayland-protocols:xdg_shell_protocol",
+  ]
+
+  # System Xlib + Xext (XShm) for the X11 fallback. Headers/libs come from the
+  # build sysroot.
+  libs = [
+    "X11",
+    "Xext",
+  ]
+}
+
+# Phase 5b smoke test: opens a real window and presents one solid frame; skips
+# cleanly (exit 0) when no display is available. See surface_smoke_test.cc.
+executable("liberation_shell_surface_smoke_test") {
+  testonly = true
+  sources = [ "surface_smoke_test.cc" ]
+  configs += [ "//liberation/api:blink_api_public_config" ]
+  deps = [ ":shell_surface" ]
+}
+
+# Phase 5c: blink-shell, the reference embedder. Loads a URL through the public
+# C API and presents to a native window via the ShellSurface backends, watching
+# the window fd on the engine's IO main loop. The final executable links the
+# full Blink engine (blink_api calls into it). See main.cc.
+executable("blink_shell") {
+  output_name = "blink-shell"
+  sources = [ "main.cc" ]
+  configs += [ "//liberation/api:blink_api_public_config" ]
+  deps = [
+    ":shell_surface",
+    "//base",
+    "//liberation/api:blink_api",
+    "//third_party/blink/public:blink",
+  ]
+}

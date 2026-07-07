@@ -1,0 +1,42 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/host/devtools — the in-process Chrome DevTools Protocol (CDP)
+# server. WebSocket + HTTP transport (net::HttpServer) that bridges a local
+# DevTools/Puppeteer/Playwright client to Blink's in-renderer DevToolsAgent.
+#
+# Lives in a peer GN target (rather than directly in liberation/host:
+# liberation_host) for the same reason service_worker/ and indexed_db/ do —
+# keeping a multi-thousand-LOC subsystem separate keeps build edges clean and
+# one-directional (liberation/host deps this; never the reverse).
+#
+# Reference: specs/liberating-blink/4.12-devtools-server.md
+
+static_library("devtools") {
+  sources = [
+    "browser_target.cc",
+    "browser_target.h",
+    "cdp_session.cc",
+    "cdp_session.h",
+    "devtools_constants.h",
+    "devtools_server.cc",
+    "devtools_server.h",
+    "devtools_session_host.cc",
+    "devtools_session_host.h",
+    "devtools_target.h",
+    "worker_target.cc",
+    "worker_target.h",
+  ]
+
+  deps = [
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//net/server:http_server",
+    "//net/traffic_annotation",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//third_party/inspector_protocol:crdtp",
+    "//url",
+  ]
+}

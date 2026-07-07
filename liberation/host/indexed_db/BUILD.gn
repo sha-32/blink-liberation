@@ -1,0 +1,39 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/host/indexed_db — the in-process browser side of Blink's
+# IndexedDB subsystem. Mirrors //content/browser/indexed_db/ but
+# single-process, in-memory (process lifetime), no LevelDB/SQLite backing,
+# no blobs/quota/DevTools.
+#
+# Lives in a peer GN target (rather than directly in liberation/host:
+# liberation_host) for the same reason service_worker/ does — keeping a
+# multi-thousand-LOC subsystem separate keeps build edges clean and
+# one-directional (liberation/host deps this; never the reverse).
+#
+# Reference: specs/liberating-blink/4.11-indexed-db.md
+
+static_library("indexed_db") {
+  sources = [
+    "idb_database_impl.cc",
+    "idb_database_impl.h",
+    "idb_transaction_impl.cc",
+    "idb_transaction_impl.h",
+    "in_memory_backing_store.cc",
+    "in_memory_backing_store.h",
+    "indexed_db_context.cc",
+    "indexed_db_context.h",
+    "indexed_db_factory_impl.cc",
+    "indexed_db_factory_impl.h",
+  ]
+
+  deps = [
+    "//base",
+    "//mojo/public/cpp/bindings",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//url",
+  ]
+}

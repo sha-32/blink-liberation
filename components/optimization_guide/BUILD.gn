@@ -1,0 +1,7 @@
+# Stub.
+group("machine_learning_tflite_buildflags") {
+}
+
+group("optimization_guide_buildflags") {
+}
+

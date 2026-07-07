@@ -1,0 +1,10 @@
+# Stub.
+group("_default_") {
+}
+
+group("open_from_clipboard") {
+}
+
+group("test_support") {
+}
+

@@ -1,0 +1,10 @@
+# Stub.
+group("_default_") {
+}
+
+group("component_updater") {
+}
+
+group("test_support") {
+}
+

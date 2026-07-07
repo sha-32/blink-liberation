@@ -1,0 +1,37 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# Stub. Original directory deleted in Phase 2/3 of Project Liberation.
+# Empty group targets exist solely to satisfy gn label validation from
+# kept code (typically test-target data_deps that we never build).
+
+group("_default_") {
+}
+
+group("common") {
+}
+
+# Phase 4.10d.2: bringing up V8 + a real service-worker context makes
+# Blink reference a handful of helpers from the (otherwise deleted)
+# storage layer — CacheStorage response padding and database identifiers.
+# We compile just those translation units to satisfy the link; the rest
+# of //storage/common stays deleted. The target keeps the historic name
+# "padding_key" for the dependents that already reference it.
+static_library("padding_key") {
+  sources = [
+    "database/database_identifier.cc",
+    "database/database_identifier.h",
+    "quota/padding_key.cc",
+    "quota/padding_key.h",
+  ]
+  deps = [
+    "//base",
+    "//crypto",
+    "//net",
+    "//services/network/public/mojom",
+    "//third_party/blink/public/common",
+    "//url",
+  ]
+}
+

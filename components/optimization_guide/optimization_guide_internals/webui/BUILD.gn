@@ -1,0 +1,4 @@
+# Stub.
+group("mojo_bindings") {
+}
+

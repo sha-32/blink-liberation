@@ -1,0 +1,64 @@
+# Copyright 2026 The Project Liberation Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+#
+# liberation/api — the public C API for Project Liberation ("liberation-1").
+# A thin, C-ABI-stable skin over //liberation/host. Embedders link this plus
+# the full Blink library (the impl calls into Blink, but blink_api itself is a
+# static_library, so the engine symbols resolve at the final executable link).
+#
+# Reference: specs/liberating-blink/PHASES.md Phase 5;
+#            specs/liberating-blink/5-api-shell.md.
+
+# Consumers add this to get `#include "blink/blink.h"`.
+config("blink_api_public_config") {
+  include_dirs = [ "include" ]
+}
+
+static_library("blink_api") {
+  sources = [
+    "include/blink/blink.h",
+    "src/api_impl.cc",
+  ]
+
+  public_configs = [ ":blink_api_public_config" ]
+
+  deps = [
+    "//base",
+    "//cc",
+    "//components/viz/common",
+    "//components/viz/service",
+    "//liberation/host:liberation_host",
+    "//liberation/host/view:view",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//services/viz/public/mojom",
+    "//skia",
+    "//third_party/blink/public:blink_headers",
+    "//third_party/blink/public/common",
+    "//third_party/blink/public/mojom:mojom_platform",
+    "//ui/gfx/codec:codec",
+    "//ui/gfx/geometry",
+    "//ui/latency",
+    "//url",
+  ]
+}
+
+# Phase 5a smoke test: drives the whole C API over the built-in headless
+# surface — context_new -> surface_create_headless -> view_new ->
+# attach_surface -> load_html (loopback page) -> present -> capture pixels —
+# and verifies the page background pixel, an evaluate_script round-trip, and
+# that about:blank commits without crashing. The API analogue of
+# view_render_smoke_test. Exits 0 on success.
+executable("liberation_api_smoke_test") {
+  testonly = true
+  sources = [ "api_smoke_test.cc" ]
+  deps = [
+    ":blink_api",
+    "//base",
+    "//net:test_support",
+    "//third_party/blink/public:blink",
+  ]
+}

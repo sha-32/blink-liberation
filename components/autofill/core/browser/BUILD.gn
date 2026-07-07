@@ -1,0 +1,4 @@
+# Stub.
+group("test_support") {
+}
+

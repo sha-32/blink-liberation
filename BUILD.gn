@@ -1,0 +1,32 @@
+# Top-level BUILD.gn for chromium-liberation.
+#
+# Replaces upstream Chromium's orchestration BUILD.gn for Project Liberation.
+#
+# The upstream file (~1633 lines) orchestrated the full Chromium product
+# build (chrome, content_shell, every service, every platform, every test
+# target). For Project Liberation we are building one thing — blink-shell —
+# out of Blink + a small custom host. Real build targets land in Phase 4-5
+# under:
+#   //liberation/host/         blink::Platform impl, ~3-5K LOC
+#   //liberation/api/          public C API, ~30 functions
+#   //liberation/shell/        blink-shell reference embedder
+#
+# Until those land, this file defines an empty default group so that
+# `gn gen` resolves a coherent (if empty) build graph.
+#
+# Reference: specs/liberating-blink/PHASES.md, Phase 4.
+
+# Default target — pulls in everything Project Liberation builds today.
+# Grows as //liberation/api/ and //liberation/shell/ land in Phase 5.
+group("default") {
+  deps = [ ":liberation" ]
+}
+
+# Top-level Liberation group. Append api/ and shell/ targets in Phase 5.
+group("liberation") {
+  public_deps = [
+    "//liberation/api:blink_api",  # Phase 5a
+    "//liberation/host:liberation_host",
+    "//liberation/shell:blink_shell",  # Phase 5c (pulls in shell_surface)
+  ]
+}

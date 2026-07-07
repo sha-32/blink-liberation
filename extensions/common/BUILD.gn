@@ -1,0 +1,7 @@
+# Stub.
+group("common_constants") {
+}
+
+group("extension_features") {
+}
+
